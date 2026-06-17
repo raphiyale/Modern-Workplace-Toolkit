@@ -1,0 +1,68 @@
+<#
+.TITLE
+    Get Device Group Membership
+
+.SYNOPSIS
+    Generate a list of groups that a device is a member of in Entra ID
+
+.DESCRIPTION
+    This script connects to Microsoft Graph and retrieves the group membership of a managed device.
+
+.TAGS
+    Devices,Reporting,Group
+
+.MINROLE
+    Intune Administrator
+
+.PERMISSIONS
+    Device.Read.All,GroupMember.Read.All
+
+.AUTHOR
+    Fabian John
+
+.VERSION
+    1.1
+
+.CHANGELOG
+    1.0 - Initial Release
+    1.1 - Added dynamic parameter input
+
+.LASTUPDATE
+    2026-06-17
+
+.EXAMPLE
+    .\Get-DeviceGroupMembership.ps1 -DeviceName "COM-ABC1234"
+
+.NOTES
+    - Requires Microsoft.Graph.Authentication module: Install-Module Microsoft.Graph.Authentication
+    - Requires appropriate permissions in Entra ID
+    - Disclaimer: This script is provided AS IS. Use at your own risk.
+#>
+
+param(
+    [Parameter(Mandatory=$true, HelpMessage="Please enter the target device name")]
+    [string]$ComputerName
+)
+
+# 1. Connect to Graph with the correct scopes
+Connect-MgGraph -Scopes "Device.Read.All", "GroupMember.Read.All"
+
+# 2. Automatically look up the device and find its Object ID
+$Device = Get-MgDevice -Filter "displayName eq '$ComputerName'"
+
+if ($null -ne $Device) {
+    Write-Host "Found device '$ComputerName' with Object ID: $($Device.Id)" -ForegroundColor Green
+    Write-Host "Fetching group membership" -ForegroundColor Cyan
+
+    # 4. Pass the discovered ID into a foreach loop
+    Get-MgDeviceMemberOf -DeviceId $Device.Id -All | ForEach-Object {
+        if ($_.AdditionalProperties.ContainsKey('displayName')) {
+            [PSCustomObject]@{
+                GroupName = $_.AdditionalProperties['displayName']
+                GroupType = $_.AdditionalProperties['@odata.type']
+            }
+        }
+    } | Format-Table -AutoSize
+} else {
+    Write-Warning "Could not find device '$ComputerName' in Entra ID. Check the spelling and try again."
+}
